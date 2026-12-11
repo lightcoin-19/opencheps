@@ -11,7 +11,7 @@
     <string name="notif_title">OpenCheps Bildschirmaufnahme aktiv</string>
     <string name="notif_text">Im schwebenden Menü auf Stoppen tippen</string>
     <string name="how_it_works">Automatische Bretterkennung</string>
-    <string name="how_it_works_body">1. Wähle deine Farbe.\n2. Öffne eine erlaubte Bot-Übung mit Startposition.\n3. Starte die Aufnahme.\n4. OpenCheps lernt die Figuren.\n5. Bei unklarer Position werden keine Pfeile angezeigt.\n6. Passe den Rahmen im Menü an.</string>
+    <string name="how_it_works_body">1. Wähle die Farbe unten am Brett.\n2. Öffne eine vollständige erlaubte Bot-Partie vor dem ersten Zug.\n3. Starte die Aufnahme.\n4. OpenCheps lernt die Figuren.\n5. Bei unklarer Position werden keine Pfeile angezeigt.\n6. Passe den Rahmen im Menü an.</string>
     <string name="training_review">Training und Partieanalyse</string>
     <string name="training_only_title">Nur Bot-Training</string>
     <string name="training_only_message">Nutze das Overlay ausschließlich in erlaubten Bot-Übungen, niemals gegen echte Spieler.</string>
