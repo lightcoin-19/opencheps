@@ -27,6 +27,9 @@ public class PieceClassifier {
     private float emptyEdgeMax;
     private float occupiedEdgeMin;
     private float pieceColorThreshold;
+    private final float[] parityThreshold = new float[2];
+    private String calibrationStatus = "No board";
+    public String calibrationStatus() { return calibrationStatus; }
     private float frameChangeThreshold;
     private float whitePieceLumAvg;
     private float blackPieceLumAvg;
@@ -40,56 +43,30 @@ public class PieceClassifier {
     public boolean isTrained() { return trained; }
     public Side bootstrapSide() { return bootstrapSide; }
 
-    public synchronized boolean tryBootstrap(Bitmap bmp, BoardDetector.Board board) {
+    public synchronized boolean tryBootstrap(Bitmap bmp, BoardDetector.Board board, Side expectedSide) {
         if (board == null) return false;
         SquareSampler.Sample[] samples = sampleAll(bmp, board);
         if (samples == null) return false;
 
-        float maxEmptyEdge = 0;
-        int emptyCount = 0;
-        for (int r = 2; r <= 5; r++) for (int f = 0; f < 8; f++) {
-            float e = samples[r * 8 + f].edgeEnergy;
-            if (e > maxEmptyEdge) maxEmptyEdge = e;
-            emptyCount++;
-        }
-
-        float minOccupiedEdge = Float.MAX_VALUE;
-        int occCount = 0;
-        for (int r = 0; r < 8; r++) {
-            if (r >= 2 && r <= 5) continue;
-            for (int f = 0; f < 8; f++) {
-                float e = samples[r * 8 + f].edgeEnergy;
-                if (e < minOccupiedEdge) minOccupiedEdge = e;
-                occCount++;
-            }
-        }
-
-        if (minOccupiedEdge < maxEmptyEdge * 1.5f) {
-            Log.i(TAG, "bootstrap reject: minOccupied=" + minOccupiedEdge
-                    + " maxEmpty=" + maxEmptyEdge);
+        float[] energy = new float[64];
+        for (int i=0;i<64;i++) energy[i]=samples[i].edgeEnergy;
+        StartCalibration calibration = StartCalibration.evaluate(energy);
+        calibrationStatus = calibration.occupiedMatches + "/32 pieces, " + calibration.emptyMatches + "/32 empty";
+        if (!calibration.accepted) {
+            Log.i(TAG, "Calibration rejected: " + calibrationStatus);
             return false;
         }
-
-        emptyEdgeMax = maxEmptyEdge;
-        occupiedEdgeMin = minOccupiedEdge;
-        pieceColorThreshold = (maxEmptyEdge + minOccupiedEdge) * 0.5f;
-
-        float topLumSum = 0, botLumSum = 0;
-        int topN = 0, botN = 0;
-        for (int f = 0; f < 8; f++) {
-            for (int r : new int[]{0, 1}) {
-                topLumSum += samples[r * 8 + f].meanLum;
-                topN++;
-            }
-            for (int r : new int[]{6, 7}) {
-                botLumSum += samples[r * 8 + f].meanLum;
-                botN++;
-            }
+        parityThreshold[0]=calibration.threshold[0];
+        parityThreshold[1]=calibration.threshold[1];
+        pieceColorThreshold=(parityThreshold[0]+parityThreshold[1])*0.5f;
+        float maxEmptyEdge=0f, minOccupiedEdge=Float.MAX_VALUE;
+        for(int i=0;i<64;i++){
+            int r=i/8;
+            if(r>=2&&r<=5) maxEmptyEdge=Math.max(maxEmptyEdge,energy[i]);
+            else minOccupiedEdge=Math.min(minOccupiedEdge,energy[i]);
         }
-        if (topN == 0 || botN == 0) return false;
-        float topAvg = topLumSum / topN;
-        float botAvg = botLumSum / botN;
-        Side side = botAvg > topAvg ? Side.WHITE : Side.BLACK;
+        // The user selects the colour facing them rather than guessing from brightness.
+        Side side = expectedSide;
 
         char[] map = side == Side.WHITE ? START_WHITE_POV : flipLabels(START_WHITE_POV);
         templates = samples;
@@ -130,7 +107,7 @@ public class PieceClassifier {
                 if (d > maxBootstrapNoise) maxBootstrapNoise = d;
             }
         }
-        frameChangeThreshold = Math.max(0.3f, maxBootstrapNoise * 2.0f + 0.1f);
+        frameChangeThreshold = Math.min(2.0f, Math.max(0.3f, maxBootstrapNoise * 1.5f + 0.1f));
 
         trained = true;
         Log.i(TAG, "BOOTSTRAPPED side=" + side
@@ -152,7 +129,7 @@ public class PieceClassifier {
                 int idx = r * 8 + f;
                 if (previousFrame != null && previousLabels != null) {
                     float fd = relativeDistance(samples[idx], previousFrame[idx]);
-                    boolean occupiedNow = samples[idx].edgeEnergy >= pieceColorThreshold;
+                    boolean occupiedNow = samples[idx].edgeEnergy >= parityThreshold[(r+f)&1];
                     boolean occupiedBefore = previousLabels[idx] != '.';
                     if (occupiedNow == occupiedBefore && fd < frameChangeThreshold) {
                         grid[r][f] = previousLabels[idx];
@@ -174,7 +151,7 @@ public class PieceClassifier {
             for (int i = 0; i < 64; i++) {
                 char next = grid[i / 8][i % 8];
                 if (next != '.' && next != 0 && next != previousLabels[i] &&
-                        samples[i].edgeEnergy > pieceColorThreshold * 1.15f)
+                        samples[i].edgeEnergy > parityThreshold[((i/8)+(i%8))&1] * 1.15f)
                     addTemplate(samples[i], next, ((i / 8) + (i % 8)) & 1);
             }
         }
@@ -189,7 +166,7 @@ public class PieceClassifier {
 
     private SquareSampler.Sample[] sampleAll(Bitmap bmp, BoardDetector.Board board) {
         if (board.square < 8) return null;
-        int rad = Math.max(4, (int) (board.square * 0.32f));
+        int rad = Math.max(4, (int) (board.square * 0.38f));
         SquareSampler.Sample[] samples = new SquareSampler.Sample[64];
         for (int r = 0; r < 8; r++) {
             for (int f = 0; f < 8; f++) {
@@ -240,7 +217,7 @@ public class PieceClassifier {
     private char classifyOne(SquareSampler.Sample s, int r, int f) {
         int parity = (r + f) & 1;
         // Last-move highlights can change the background colour without adding a piece.
-        if (s.edgeEnergy < pieceColorThreshold) return '.';
+        if (s.edgeEnergy < parityThreshold[parity]) return '.';
         float best = Float.MAX_VALUE;
         char bestC = '.';
         for (int i = 0; i < learnedSamples.size(); i++) {
