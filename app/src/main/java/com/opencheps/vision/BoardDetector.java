@@ -118,58 +118,29 @@ public class BoardDetector {
         float cell = side / 8f;
         int samp = Math.max(2, (int) (cell / 5));
         int inset = Math.max(1, (int) (cell / 6));
-
-        double[] light = new double[32];
-        double[] dark  = new double[32];
-        int li = 0, di = 0;
-
-        double[] corners = new double[4];
-
+        double light = 0, dark = 0, light2 = 0, dark2 = 0;
         for (int r = 0; r < 8; r++) {
             for (int f = 0; f < 8; f++) {
                 int cx = x0 + Math.round(f * cell);
                 int cy = y0 + Math.round(r * cell);
                 int right = x0 + Math.round((f + 1) * cell);
                 int bottom = y0 + Math.round((r + 1) * cell);
-
-                corners[0] = boxMean(ii, Wp, cx + inset,             cy + inset,              samp);
-                corners[1] = boxMean(ii, Wp, right - inset - samp,   cy + inset,              samp);
-                corners[2] = boxMean(ii, Wp, cx + inset,             bottom - inset - samp,   samp);
-                corners[3] = boxMean(ii, Wp, right - inset - samp,   bottom - inset - samp,   samp);
-
-                sort4(corners);
-                double median = (corners[1] + corners[2]) * 0.5;
-
-                if (((r + f) & 1) == 0) light[li++] = median;
-                else                    dark[di++]  = median;
+                double a = boxMean(ii,Wp,cx+inset,cy+inset,samp);
+                double b = boxMean(ii,Wp,right-inset-samp,cy+inset,samp);
+                double c = boxMean(ii,Wp,cx+inset,bottom-inset-samp,samp);
+                double d = boxMean(ii,Wp,right-inset-samp,bottom-inset-samp,samp);
+                double min = Math.min(Math.min(a,b),Math.min(c,d));
+                double max = Math.max(Math.max(a,b),Math.max(c,d));
+                double median = (a+b+c+d-min-max)*0.5;
+                if (((r+f)&1)==0) {light+=median;light2+=median*median;}
+                else {dark+=median;dark2+=median*median;}
             }
         }
-
-        double meanL = mean(light), meanD = mean(dark);
-        double sigmaL = std(light, meanL), sigmaD = std(dark, meanD);
-
-        double sep = Math.abs(meanL - meanD);
-        double noiseFloor = 4.0;
-        return sep * sep / (noiseFloor + sigmaL + sigmaD);
-    }
-
-    private static void sort4(double[] a) {
-        double t;
-        if (a[0] > a[1]) { t = a[0]; a[0] = a[1]; a[1] = t; }
-        if (a[2] > a[3]) { t = a[2]; a[2] = a[3]; a[3] = t; }
-        if (a[0] > a[2]) { t = a[0]; a[0] = a[2]; a[2] = t; }
-        if (a[1] > a[3]) { t = a[1]; a[1] = a[3]; a[3] = t; }
-        if (a[1] > a[2]) { t = a[1]; a[1] = a[2]; a[2] = t; }
-    }
-
-    private static double mean(double[] a) {
-        double s = 0; for (double v : a) s += v; return s / a.length;
-    }
-
-    private static double std(double[] a, double m) {
-        double s = 0;
-        for (double v : a) { double d = v - m; s += d * d; }
-        return Math.sqrt(s / a.length);
+        double meanL=light/32,meanD=dark/32;
+        double sigmaL=Math.sqrt(Math.max(0,light2/32-meanL*meanL));
+        double sigmaD=Math.sqrt(Math.max(0,dark2/32-meanD*meanD));
+        double sep=meanL-meanD;
+        return sep*sep/(4.0+sigmaL+sigmaD);
     }
 
     private static double boxMean(long[] ii, int Wp, int x, int y, int s) {
