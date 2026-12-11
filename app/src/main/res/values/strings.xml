@@ -11,7 +11,7 @@
     <string name="notif_title">OpenCheps is watching</string>
     <string name="notif_text">Tap Stop on the floating panel to end the session</string>
     <string name="how_it_works">How auto-detection works</string>
-    <string name="how_it_works_body">1. Pick your colour above.\n2. Open chess app on STARTING position.\n3. Tap Start Watching, accept both prompts.\n4. App locates the board and learns piece templates.\n5. Arrows appear only on YOUR turn.\n6. If position glitches: tap recalibrate on the floating panel.</string>
+    <string name="how_it_works_body">1. Pick the colour at the bottom of the board.\n2. Open a permitted full bot game before the first move.\n3. Tap Start Watching, accept both prompts.\n4. App locates the board and learns piece templates.\n5. Arrows appear only on YOUR turn.\n6. If position glitches: tap recalibrate on the floating panel.</string>
     <string name="training_review">Training and game review</string>
     <string name="training_only_title">Bot practice only</string>
     <string name="training_only_message">Use the screen overlay only in bot practice where assistance is permitted. Never use it against human players.</string>
