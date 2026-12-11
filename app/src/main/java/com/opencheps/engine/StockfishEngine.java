@@ -116,19 +116,25 @@ public class StockfishEngine {
     public synchronized String replay(java.util.List<String> moves) throws Exception {
         if (!ready) throw new IllegalStateException("engine not started");
         StringBuilder history = new StringBuilder();
-        for (String move : moves) {
+        for (String token : moves) {
             send("position startpos" + (history.length() == 0 ? "" : " moves" + history));
+            String fen = readFen();
             send("go perft 1");
-            boolean legal = false;
+            List<String> legal = new ArrayList<>();
             String line;
             while ((line = out.readLine()) != null) {
-                if (line.startsWith(move + ":")) legal = true;
+                if (line.matches("[a-h][1-8][a-h][1-8][qrbn]?:\\s*\\d+"))
+                    legal.add(line.substring(0, line.indexOf(':')));
                 if (line.startsWith("Nodes searched:")) break;
             }
-            if (!legal) throw new IllegalArgumentException("Illegal move: " + move);
+            String move = resolveNotation(token, legal, fen);
             history.append(" ").append(move);
         }
         send("position startpos" + (history.length() == 0 ? "" : " moves" + history));
+        return readFen();
+    }
+
+    private String readFen() throws Exception {
         send("d");
         send("isready");
         String fen = null, line;
@@ -138,6 +144,45 @@ public class StockfishEngine {
         }
         if (fen == null) throw new IllegalStateException("Engine did not return a position");
         return fen;
+    }
+
+    private static String resolveNotation(String token, List<String> legal, String fen) {
+        String san = token.replaceAll("[+#?!]+$", "").replace('0', 'O');
+        if (legal.contains(san.toLowerCase(java.util.Locale.ROOT))) return san.toLowerCase(java.util.Locale.ROOT);
+        String[] parts = fen.split(" ");
+        boolean white = "w".equals(parts[1]);
+        if ("O-O".equals(san) || "O-O-O".equals(san)) {
+            String castle = (white ? "e1" : "e8") + ("O-O".equals(san) ? "g" : "c") + (white ? "1" : "8");
+            if (legal.contains(castle)) return castle;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "^([KQRBN])?([a-h])?([1-8])?(x)?([a-h][1-8])(?:=?([QRBN]))?$").matcher(san);
+        if (!m.matches()) throw new IllegalArgumentException("Invalid move: " + token);
+        char piece = m.group(1) == null ? 'P' : m.group(1).charAt(0);
+        char[][] board = new char[8][8];
+        String[] rows = parts[0].split("/");
+        for (int r = 0; r < 8; r++) {
+            int f = 0;
+            for (char p : rows[r].toCharArray()) {
+                if (p >= '1' && p <= '8') for (int i=0;i<p-'0';i++) board[r][f++]='.';
+                else board[r][f++]=p;
+            }
+        }
+        List<String> matches = new ArrayList<>();
+        for (String u : legal) {
+            if (!u.substring(2,4).equals(m.group(5))) continue;
+            if (Character.toUpperCase(board[8-(u.charAt(1)-'0')][u.charAt(0)-'a']) != piece) continue;
+            if (m.group(2)!=null && u.charAt(0)!=m.group(2).charAt(0)) continue;
+            if (m.group(3)!=null && u.charAt(1)!=m.group(3).charAt(0)) continue;
+            boolean capture = board[8-(u.charAt(3)-'0')][u.charAt(2)-'a'] != '.' ||
+                    (piece=='P' && u.charAt(0)!=u.charAt(2));
+            if (capture != (m.group(4)!=null)) continue;
+            if (m.group(6)==null ? u.length()!=4 : u.length()!=5 ||
+                    Character.toUpperCase(u.charAt(4))!=m.group(6).charAt(0)) continue;
+            matches.add(u);
+        }
+        if (matches.size()!=1) throw new IllegalArgumentException("Illegal or ambiguous move: " + token);
+        return matches.get(0);
     }
 
     private int parseSafe(String s, int dflt) {
