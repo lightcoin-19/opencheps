@@ -58,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         mpm = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
 
+        findViewById(R.id.btnTraining).setOnClickListener(v -> startActivity(new Intent(this, TrainingActivity.class)));
         btnOverlay = findViewById(R.id.btnOverlay);
         btnStart   = findViewById(R.id.btnStart);
         btnStop    = findViewById(R.id.btnStop);
@@ -108,7 +109,13 @@ public class MainActivity extends AppCompatActivity {
         btnOverlay.setOnClickListener(v -> requestOverlay());
         btnStart.setOnClickListener(v -> {
             if (!Settings.canDrawOverlays(this)) { toast("Grant overlay permission first"); return; }
-            projectionLauncher.launch(mpm.createScreenCaptureIntent());
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.training_only_title)
+                    .setMessage(R.string.training_only_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok, (dialog, which) ->
+                            projectionLauncher.launch(mpm.createScreenCaptureIntent()))
+                    .show();
         });
         btnStop.setOnClickListener(v -> {
             stopService(new Intent(this, ScreenCaptureService.class));
