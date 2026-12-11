@@ -99,7 +99,7 @@ public class TrainingActivity extends AppCompatActivity {
         heading(tr("Overlay-Einstellungen","Overlay settings"));
         root.addView(text(tr("Nur für erlaubtes Bot-Training. Keine Analyse gegen echte Spieler.",
             "For permitted bot practice only. No assistance against human players."),12,0xFFBAC2D0));
-        addSetting(tr("Rahmengröße (dp)","Board size adjustment (dp)"),"board_size_dp",-60,60,0);
+        addSetting(tr("Rahmengröße (dp)","Board size adjustment (dp)"),"board_size_dp",-100,100,0);
         addSetting(tr("Pfeiltransparenz (%)","Arrow opacity (%)"),"arrow_opacity",15,100,85);
         addSetting(tr("Rechenkerne","Engine threads"),"engine_threads",1,4,2);
         addSetting(tr("Engine-Speicher (MB)","Engine hash (MB)"),"engine_hash",16,128,48);
@@ -114,7 +114,7 @@ public class TrainingActivity extends AppCompatActivity {
         });
         root.addView(colors);
         button(tr("Einstellungen zurücksetzen","Reset settings"),() -> {
-            save(); prefs.edit().remove("board_size_dp").remove("arrow_opacity").remove("engine_threads").remove("engine_hash").remove("sample_ms").remove("arrow_palette").remove("overlay_offset_x_dp").remove("overlay_offset_y_dp").apply(); render();
+            save(); prefs.edit().remove("board_size_dp").remove("board_lock").remove("board_full_width").remove("arrow_opacity").remove("engine_threads").remove("engine_hash").remove("sample_ms").remove("arrow_palette").remove("overlay_offset_x_dp").remove("overlay_offset_y_dp").apply(); render();
         });
     }
     private interface Change { void apply(int value); }
