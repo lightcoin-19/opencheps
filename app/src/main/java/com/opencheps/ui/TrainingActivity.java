@@ -186,6 +186,7 @@ public class TrainingActivity extends AppCompatActivity {
                     StockfishEngine.Pv p=options.get(0);
                     b.append("\n").append(tr("Warum ansehen: ","What to examine: ")).append(p.uci.substring(0,2)).append(" → ").append(p.uci.substring(2,4));
                     b.append(p.mate?tr(" · Mattsequenz erkannt"," · Forced mate found"):tr(" · höchste berechnete Bewertung"," · highest searched evaluation"));
+                    b.append("\\n").append(explain(fen,p.uci));
                     if(options.size()>1 && !p.mate && !options.get(1).mate)
                         b.append("\n").append(tr("Vorsprung vor Alternative: ","Lead over alternative: ")).append(String.format(Locale.US,"%.2f",(p.cp-options.get(1).cp)/100.0));
                 }
@@ -204,6 +205,35 @@ public class TrainingActivity extends AppCompatActivity {
             final String value=output;
             runOnUiThread(() -> {if(!isFinishing()&&!isDestroyed()){result.setText(value);analyze.setEnabled(true);}});
         });
+    }
+    private char pieceAt(String fen, String square) {
+        String[] rows=fen.split(" ")[0].split("/");
+        int target=square.charAt(0)-'a', f=0;
+        for(char p:rows[8-(square.charAt(1)-'0')].toCharArray()){
+            if(p>='1'&&p<='8'){if(target>=f&&target<f+p-'0')return '.';f+=p-'0';}
+            else {if(f==target)return p;f++;}
+        }
+        return '.';
+    }
+    private String explain(String fen, String move) {
+        if(move.length()<4)return "";
+        String from=move.substring(0,2),to=move.substring(2,4);
+        char p=Character.toLowerCase(pieceAt(fen,from));
+        String name;
+        switch(p){
+            case 'p':name=tr("Bauer","Pawn");break;
+            case 'n':name=tr("Springer","Knight");break;
+            case 'b':name=tr("Läufer","Bishop");break;
+            case 'r':name=tr("Turm","Rook");break;
+            case 'q':name=tr("Dame","Queen");break;
+            case 'k':name=tr("König","King");break;
+            default:name=tr("Figur","Piece");
+        }
+        if(p=='k'&&Math.abs(from.charAt(0)-to.charAt(0))==2)return tr("Rochade: König und Turm bewegen sich gemeinsam.","Castling: the king and rook move together.");
+        boolean capture=pieceAt(fen,to)!='.'||(p=='p'&&from.charAt(0)!=to.charAt(0));
+        return name+" "+from+(capture?" × ":" → ")+to+
+                (move.length()==5?tr(" · Umwandlung"," · Promotion"):"")+
+                (capture?tr(" · schlägt eine Figur"," · captures a piece"):"");
     }
     private String score(StockfishEngine.Pv p) {
         if(p.mate)return (p.cp<0?"-":"+")+"M"+(100000-Math.abs(p.cp));
