@@ -2,8 +2,6 @@ package com.opencheps.overlay;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.SharedPreferences;
-import com.opencheps.util.Prefs;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -83,31 +81,12 @@ public class ArrowOverlayView extends View {
     }
 
     private final int[] overlayOrigin = new int[2];
-    private final SharedPreferences alignmentPrefs = Prefs.get(getContext());
-    private final SharedPreferences.OnSharedPreferenceChangeListener alignmentListener =
-            (prefs, key) -> {
-                if ("overlay_offset_x_dp".equals(key) || "overlay_offset_y_dp".equals(key))
-                    postInvalidate();
-            };
-
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        alignmentPrefs.registerOnSharedPreferenceChangeListener(alignmentListener);
-    }
-
-    @Override protected void onDetachedFromWindow() {
-        alignmentPrefs.unregisterOnSharedPreferenceChangeListener(alignmentListener);
-        super.onDetachedFromWindow();
-    }
-
     @Override protected void onDraw(Canvas c) {
         // Board and arrow coordinates are absolute display coordinates.
         // Canvas coordinates start at the overlay's actual window origin.
         getLocationOnScreen(overlayOrigin);
         final int save = c.save();
-        float dp = getResources().getDisplayMetrics().density;
-        c.translate(-overlayOrigin[0] + dp * alignmentPrefs.getInt("overlay_offset_x_dp", 0),
-                -overlayOrigin[1] + dp * alignmentPrefs.getInt("overlay_offset_y_dp", 0));
+        c.translate(-overlayOrigin[0], -overlayOrigin[1]);
         Rect bounds = boardBounds;
         if (bounds != null) {
             frame.setColor(boardFrameColor);
