@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">OpenCheps</string>
+    <string name="tagline">Lokales Schachtraining • Stockfish 18</string>
+    <string name="start">Bot-Training starten</string>
+    <string name="stop">Stoppen</string>
+    <string name="grant_overlay">Overlay erlauben</string>
+    <string name="overlay_granted">Overlay erlaubt ✓</string>
+    <string name="status_idle">Bereit</string>
+    <string name="status_running">Training läuft – siehe Overlay</string>
+    <string name="notif_channel">OpenCheps Training</string>
+    <string name="notif_title">OpenCheps Bildschirmaufnahme aktiv</string>
+    <string name="notif_text">Im schwebenden Menü auf Stoppen tippen</string>
+    <string name="how_it_works">Automatische Bretterkennung</string>
+    <string name="how_it_works_body">1. Wähle deine Farbe.\n2. Öffne eine erlaubte Bot-Übung mit Startposition.\n3. Starte die Aufnahme.\n4. OpenCheps lernt die Figuren.\n5. Bei unklarer Position werden keine Pfeile angezeigt.\n6. Passe den Rahmen im Menü an.</string>
+    <string name="training_review">Training und Partieanalyse</string>
+    <string name="training_only_title">Nur Bot-Training</string>
+    <string name="training_only_message">Nutze das Overlay ausschließlich in erlaubten Bot-Übungen, niemals gegen echte Spieler.</string>
+    <string name="colour_question">Welche Farbe spielst du?</string>
+    <string name="colour_help">Wähle deine Farbe für das Bot-Training.</string>
+    <string name="white">Weiß</string>
+    <string name="black">Schwarz</string>
+</resources>
