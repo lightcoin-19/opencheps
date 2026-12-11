@@ -164,9 +164,9 @@ public class FloatingPanel {
             control.setBackgroundResource(R.drawable.panel_btn_alt);
             row.addView(control, new LinearLayout.LayoutParams(width, width));
             control.setOnClickListener(v -> {
-                int x = index == 4 ? 0 : Math.max(-40, Math.min(40,
+                int x = index == 4 ? 0 : Math.max(-100, Math.min(100,
                         sp.getInt("overlay_offset_x_dp", 0) + dx[index]));
-                int y = index == 4 ? 0 : Math.max(-40, Math.min(40,
+                int y = index == 4 ? 0 : Math.max(-100, Math.min(100,
                         sp.getInt("overlay_offset_y_dp", 0) + dy[index]));
                 sp.edit().putInt("overlay_offset_x_dp", x)
                         .putInt("overlay_offset_y_dp", y).apply();
@@ -175,6 +175,48 @@ public class FloatingPanel {
         }
         refresh.run();
         ((LinearLayout) root).addView(row);
+        LinearLayout sizeRow = new LinearLayout(ctx);
+        sizeRow.setOrientation(LinearLayout.HORIZONTAL);
+        sizeRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView sizeLabel = new TextView(ctx);
+        sizeLabel.setTextColor(0xFFB0BEC5);
+        sizeLabel.setTextSize(11);
+        sizeRow.addView(sizeLabel);
+        TextView smaller = new TextView(ctx), larger = new TextView(ctx);
+        TextView fit = new TextView(ctx), lock = new TextView(ctx);
+        TextView[] buttons = {smaller, larger, fit, lock};
+        for (TextView button : buttons) {
+            button.setTextColor(0xFFFFFFFF);
+            button.setTextSize(13);
+            button.setGravity(Gravity.CENTER);
+            button.setBackgroundResource(R.drawable.panel_btn_alt);
+            sizeRow.addView(button, new LinearLayout.LayoutParams(width + 8, width));
+        }
+        smaller.setText("−"); larger.setText("+");
+        Runnable update = () -> {
+            sizeLabel.setText("Size " + sp.getInt("board_size_dp", 0) + " ");
+            fit.setText(sp.getBoolean("board_full_width", false) ? "Fit ✓" : "Fit");
+            lock.setText(sp.getBoolean("board_lock", false) ? "Lock ✓" : "Lock");
+        };
+        smaller.setOnClickListener(v -> {
+            sp.edit().putInt("board_size_dp", Math.max(-100, sp.getInt("board_size_dp", 0)-2)).apply();
+            update.run();
+        });
+        larger.setOnClickListener(v -> {
+            sp.edit().putInt("board_size_dp", Math.min(100, sp.getInt("board_size_dp", 0)+2)).apply();
+            update.run();
+        });
+        fit.setOnClickListener(v -> {
+            sp.edit().putBoolean("board_full_width", !sp.getBoolean("board_full_width", false))
+                    .putInt("board_size_dp", 0).apply();
+            update.run();
+        });
+        lock.setOnClickListener(v -> {
+            sp.edit().putBoolean("board_lock", !sp.getBoolean("board_lock", false)).apply();
+            update.run();
+        });
+        update.run();
+        ((LinearLayout) root).addView(sizeRow);
     }
 
     private void chooseSide(Side s) {
