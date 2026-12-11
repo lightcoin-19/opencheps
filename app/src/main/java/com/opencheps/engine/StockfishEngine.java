@@ -49,8 +49,8 @@ public class StockfishEngine {
 
         send("uci");
         waitFor("uciok", 6000);
-        send("setoption name Threads value 2");
-        send("setoption name Hash value 48");
+        send("setoption name Threads value " + Math.max(1, Math.min(4, com.opencheps.util.Prefs.get(ctx).getInt("engine_threads", 2))));
+        send("setoption name Hash value " + Math.max(16, Math.min(128, com.opencheps.util.Prefs.get(ctx).getInt("engine_hash", 48))));
         send("setoption name Move Overhead value 100");
         send("setoption name UCI_LimitStrength value false");
         send("setoption name Ponder value false");
