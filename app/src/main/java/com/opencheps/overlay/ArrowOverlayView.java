@@ -28,9 +28,9 @@ public class ArrowOverlayView extends View {
         }
     }
 
-    private final List<Arrow> arrows = new ArrayList<>();
-    private Rect boardBounds;
-    private int boardFrameColor = 0x6600C853;
+    private volatile List<Arrow> arrows = java.util.Collections.emptyList();
+    private volatile Rect boardBounds;
+    private volatile int boardFrameColor = 0x6600C853;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint head   = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -57,13 +57,12 @@ public class ArrowOverlayView extends View {
     }
 
     public void setArrows(List<Arrow> a) {
-        arrows.clear();
-        if (a != null) arrows.addAll(a);
+        arrows = a == null ? java.util.Collections.emptyList() : new ArrayList<>(a);
         postInvalidate();
     }
 
     public void setBoardBounds(Rect r) {
-        boardBounds = r;
+        boardBounds = r == null ? null : new Rect(r);
         postInvalidate();
     }
 
@@ -73,12 +72,12 @@ public class ArrowOverlayView extends View {
     }
 
     public void clearArrowsOnly() {
-        arrows.clear();
+        arrows = java.util.Collections.emptyList();
         postInvalidate();
     }
 
     public void clearAll() {
-        arrows.clear();
+        arrows = java.util.Collections.emptyList();
         boardBounds = null;
         postInvalidate();
     }
@@ -109,9 +108,10 @@ public class ArrowOverlayView extends View {
         float dp = getResources().getDisplayMetrics().density;
         c.translate(-overlayOrigin[0] + dp * alignmentPrefs.getInt("overlay_offset_x_dp", 0),
                 -overlayOrigin[1] + dp * alignmentPrefs.getInt("overlay_offset_y_dp", 0));
-        if (boardBounds != null) {
+        Rect bounds = boardBounds;
+        if (bounds != null) {
             frame.setColor(boardFrameColor);
-            c.drawRect(boardBounds, frame);
+            c.drawRect(bounds, frame);
         }
         for (Arrow a : arrows) {
             shadow.setStrokeWidth(a.widthPx + 6f);
