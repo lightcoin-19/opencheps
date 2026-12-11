@@ -99,6 +99,106 @@ public class MoveAnalyzer {
         return new Result(Kind.UNKNOWN, null, changes);
     }
 
+    // Recover ordinary moves when a pair of successive moves was captured in one frame.
+    // Exact board matching only: never infer the side to move from a guess.
+    public static boolean matchesTwoMoves(char[][] prev, char[][] curr, Side first, Side perspective) {
+        if (prev == null || curr == null || first == null || perspective == null) return false;
+        int differences = 0;
+        for (int r = 0; r < 8; r++) for (int f = 0; f < 8; f++)
+            if (prev[r][f] != curr[r][f]) differences++;
+        if (differences < 2 || differences > 4) return false;
+        Side second = first == Side.WHITE ? Side.BLACK : Side.WHITE;
+        for (char[][] intermediate : ordinaryMoves(prev, first, perspective)) {
+            for (char[][] end : ordinaryMoves(intermediate, second, perspective)) {
+                if (java.util.Arrays.deepEquals(end, curr)) return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean matchesOrdinaryMove(char[][] prev, char[][] curr, Side mover, Side perspective) {
+        if (prev == null || curr == null || mover == null || perspective == null) return false;
+        for (char[][] next : ordinaryMoves(prev, mover, perspective))
+            if (java.util.Arrays.deepEquals(next, curr)) return true;
+        return false;
+    }
+
+    private static List<char[][]> ordinaryMoves(char[][] board, Side side, Side perspective) {
+        List<char[][]> out = new ArrayList<>();
+        boolean white = side == Side.WHITE;
+        int pawnDir = side == perspective ? -1 : 1;
+        for (int r = 0; r < 8; r++) for (int f = 0; f < 8; f++) {
+            char p = board[r][f];
+            if (p == '.' || p == 0 || Character.isUpperCase(p) != white) continue;
+            for (int tr = 0; tr < 8; tr++) for (int tf = 0; tf < 8; tf++) {
+                char target = board[tr][tf];
+                if (target != '.' && target != 0 &&
+                        (Character.isUpperCase(target) == white || Character.toLowerCase(target) == 'k')) continue;
+                if (!geometry(board, r, f, tr, tf, pawnDir, false)) continue;
+                char[][] next = copy(board);
+                next[r][f] = '.';
+                if (Character.toLowerCase(p) == 'p' && (tr == 0 || tr == 7)) {
+                    for (char promotion : new char[]{'q','r','b','n'}) {
+                        char[][] promoted = copy(next);
+                        promoted[tr][tf] = white ? Character.toUpperCase(promotion) : promotion;
+                        if (kingSafe(promoted, side, perspective)) out.add(promoted);
+                    }
+                } else {
+                    next[tr][tf] = p;
+                    if (kingSafe(next, side, perspective)) out.add(next);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static char[][] copy(char[][] b) {
+        char[][] result = new char[8][];
+        for (int r = 0; r < 8; r++) result[r] = b[r].clone();
+        return result;
+    }
+
+    private static boolean geometry(char[][] b, int r, int f, int tr, int tf, int pawnDir, boolean attack) {
+        int dr = tr-r, df = tf-f, ar = Math.abs(dr), af = Math.abs(df);
+        if (ar == 0 && af == 0) return false;
+        switch (Character.toLowerCase(b[r][f])) {
+            case 'p':
+                if (attack) return dr == pawnDir && af == 1;
+                boolean empty = b[tr][tf] == '.' || b[tr][tf] == 0;
+                if (af == 1 && dr == pawnDir) return !empty;
+                if (df != 0 || !empty) return false;
+                if (dr == pawnDir) return true;
+                return dr == 2*pawnDir && r == (pawnDir == -1 ? 6 : 1)
+                        && (b[r+pawnDir][f] == '.' || b[r+pawnDir][f] == 0);
+            case 'n': return ar*af == 2;
+            case 'k': return Math.max(ar,af) == 1;
+            case 'b': if (ar != af) return false; break;
+            case 'r': if (dr != 0 && df != 0) return false; break;
+            case 'q': if (ar != af && dr != 0 && df != 0) return false; break;
+            default: return false;
+        }
+        int sr = Integer.signum(dr), sf = Integer.signum(df);
+        for (int rr = r+sr, ff = f+sf; rr != tr || ff != tf; rr += sr, ff += sf)
+            if (b[rr][ff] != '.' && b[rr][ff] != 0) return false;
+        return true;
+    }
+
+    private static boolean kingSafe(char[][] b, Side side, Side perspective) {
+        char king = side == Side.WHITE ? 'K' : 'k';
+        int kr = -1, kf = -1;
+        for (int r = 0; r < 8; r++) for (int f = 0; f < 8; f++)
+            if (b[r][f] == king) { kr = r; kf = f; }
+        if (kr < 0) return false;
+        boolean enemyWhite = side != Side.WHITE;
+        int enemyPawnDir = side == perspective ? 1 : -1;
+        for (int r = 0; r < 8; r++) for (int f = 0; f < 8; f++) {
+            char p = b[r][f];
+            if (p == '.' || p == 0 || Character.isUpperCase(p) != enemyWhite) continue;
+            if (geometry(b,r,f,kr,kf,enemyPawnDir,true)) return false;
+        }
+        return true;
+    }
+
     private static boolean hasPiece(char a, char b, char piece) {
         char lp = Character.toLowerCase(piece);
         return Character.toLowerCase(a) == lp || Character.toLowerCase(b) == lp;
