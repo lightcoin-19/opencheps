@@ -2,6 +2,7 @@ package com.opencheps.overlay;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.view.Gravity;
@@ -10,6 +11,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import com.opencheps.util.Prefs;
 import android.widget.TextView;
 
 import com.opencheps.R;
@@ -69,6 +72,7 @@ public class FloatingPanel {
         });
         sideWhiteTv.setOnClickListener(v -> chooseSide(Side.WHITE));
         sideBlackTv.setOnClickListener(v -> chooseSide(Side.BLACK));
+        addAlignmentControls();
 
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -115,6 +119,48 @@ public class FloatingPanel {
 
         try { wm.addView(root, lp); } catch (Exception ignored) {}
         renderSideToggle();
+    }
+
+    private void addAlignmentControls() {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        SharedPreferences sp = Prefs.get(ctx);
+        TextView label = new TextView(ctx);
+        label.setTextColor(0xFFB0BEC5);
+        label.setTextSize(10);
+        Runnable refresh = () -> label.setText("Align " +
+                sp.getInt("overlay_offset_x_dp", 0) + "," +
+                sp.getInt("overlay_offset_y_dp", 0));
+        row.addView(label);
+        String[] glyph = {"←", "↑", "↓", "→", "0"};
+        String[] desc = {"Move overlay left", "Move overlay up", "Move overlay down",
+                "Move overlay right", "Reset alignment"};
+        int[] dx = {-1, 0, 0, 1, 0};
+        int[] dy = {0, -1, 1, 0, 0};
+        int width = Math.round(36 * ctx.getResources().getDisplayMetrics().density);
+        for (int i = 0; i < glyph.length; i++) {
+            final int index = i;
+            TextView control = new TextView(ctx);
+            control.setText(glyph[i]);
+            control.setContentDescription(desc[i]);
+            control.setTextColor(0xFFFFFFFF);
+            control.setTextSize(18);
+            control.setGravity(Gravity.CENTER);
+            control.setBackgroundResource(R.drawable.panel_btn_alt);
+            row.addView(control, new LinearLayout.LayoutParams(width, width));
+            control.setOnClickListener(v -> {
+                int x = index == 4 ? 0 : Math.max(-40, Math.min(40,
+                        sp.getInt("overlay_offset_x_dp", 0) + dx[index]));
+                int y = index == 4 ? 0 : Math.max(-40, Math.min(40,
+                        sp.getInt("overlay_offset_y_dp", 0) + dy[index]));
+                sp.edit().putInt("overlay_offset_x_dp", x)
+                        .putInt("overlay_offset_y_dp", y).apply();
+                refresh.run();
+            });
+        }
+        refresh.run();
+        ((LinearLayout) root).addView(row);
     }
 
     private void chooseSide(Side s) {
