@@ -31,6 +31,10 @@ public class PieceClassifier {
     private float whitePieceLumAvg;
     private float blackPieceLumAvg;
     private boolean trained;
+    private final float[] emptyLum = new float[2];
+    private final java.util.List<SquareSampler.Sample> learnedSamples = new java.util.ArrayList<>();
+    private final java.util.List<Character> learnedLabels = new java.util.ArrayList<>();
+    private final java.util.List<Integer> learnedParity = new java.util.ArrayList<>();
     private Side bootstrapSide;
 
     public boolean isTrained() { return trained; }
@@ -90,6 +94,14 @@ public class PieceClassifier {
         char[] map = side == Side.WHITE ? START_WHITE_POV : flipLabels(START_WHITE_POV);
         templates = samples;
         labels = map;
+        learnedSamples.clear(); learnedLabels.clear(); learnedParity.clear();
+        float[] sums = new float[2]; int[] counts = new int[2];
+        for (int i = 0; i < 64; i++) {
+            int parity = ((i / 8) + (i % 8)) & 1;
+            if (map[i] == '.') { sums[parity] += samples[i].meanLum; counts[parity]++; }
+            else addTemplate(samples[i], map[i], parity);
+        }
+        for (int p = 0; p < 2; p++) emptyLum[p] = sums[p] / Math.max(1, counts[p]);
         bootstrapSide = side;
 
         float whiteSum = 0; int whiteN = 0;
@@ -156,6 +168,15 @@ public class PieceClassifier {
         if (!trained || grid == null) return;
         SquareSampler.Sample[] samples = sampleAll(bmp, board);
         if (samples == null) return;
+        // Learn from confirmed moves only; reject uncertain samples instead of poisoning templates.
+        if (previousLabels != null) {
+            for (int i = 0; i < 64; i++) {
+                char next = grid[i / 8][i % 8];
+                if (next != '.' && next != 0 && next != previousLabels[i] &&
+                        samples[i].edgeEnergy > pieceColorThreshold * 1.15f)
+                    addTemplate(samples[i], next, ((i / 8) + (i % 8)) & 1);
+            }
+        }
         previousFrame = samples;
         if (previousLabels == null) previousLabels = new char[64];
         for (int r = 0; r < 8; r++) {
@@ -187,24 +208,33 @@ public class PieceClassifier {
         return o;
     }
 
+    private void addTemplate(SquareSampler.Sample sample, char label, int parity) {
+        // Keep initial templates and a bounded rolling history of confirmed examples.
+        if (learnedSamples.size() >= 128) {
+            learnedSamples.remove(32); learnedLabels.remove(32); learnedParity.remove(32);
+        }
+        learnedSamples.add(sample); learnedLabels.add(label); learnedParity.add(parity);
+    }
+
+    private float shapeDistance(SquareSampler.Sample a, SquareSampler.Sample b, int pa, int pb) {
+        // Removing the background luminance makes templates usable on either square colour.
+        float sum = 0;
+        for (int i = 0; i < a.feature.length; i++) {
+            float d = (a.feature[i] - emptyLum[pa]) - (b.feature[i] - emptyLum[pb]);
+            sum += d*d;
+        }
+        return sum / a.feature.length + 0.1f * Math.abs(a.edgeEnergy - b.edgeEnergy);
+    }
+
     private char classifyOne(SquareSampler.Sample s, int r, int f) {
-        if (s.edgeEnergy < pieceColorThreshold) return '.';
-
-        float distWhite = Math.abs(s.meanLum - whitePieceLumAvg);
-        float distBlack = Math.abs(s.meanLum - blackPieceLumAvg);
-        boolean isWhitePiece = distWhite < distBlack;
-
-        boolean light = ((r + f) & 1) == 0;
+        int parity = (r + f) & 1;
+        if (s.edgeEnergy < pieceColorThreshold &&
+                Math.abs(s.meanLum - emptyLum[parity]) < 0.12f) return '.';
         float best = Float.MAX_VALUE;
-        char bestC = isWhitePiece ? 'P' : 'p';
-        for (int i = 0; i < templates.length; i++) {
-            char tc = labels[i];
-            if (tc == '.') continue;
-            if (Character.isUpperCase(tc) != isWhitePiece) continue;
-            boolean tplLight = (((i / 8) + (i % 8)) & 1) == 0;
-            if (tplLight != light) continue;
-            float d = SquareSampler.lumDistance(s.feature, templates[i].feature);
-            if (d < best) { best = d; bestC = tc; }
+        char bestC = '.';
+        for (int i = 0; i < learnedSamples.size(); i++) {
+            float d = shapeDistance(s, learnedSamples.get(i), parity, learnedParity.get(i));
+            if (d < best) { best = d; bestC = learnedLabels.get(i); }
         }
         return bestC;
     }
@@ -216,5 +246,6 @@ public class PieceClassifier {
         previousLabels = null;
         trained = false;
         bootstrapSide = null;
+        learnedSamples.clear(); learnedLabels.clear(); learnedParity.clear();
     }
 }
