@@ -93,7 +93,7 @@ public class ScreenCaptureService extends Service {
     @Nullable @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+        if (intent == null || ACTION_STOP.equals(intent.getAction())) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -140,7 +140,7 @@ public class ScreenCaptureService extends Service {
         wirePanel();
         worker.postDelayed(sampleLoop, 1000);
         panelStatus("Starting as " + userSide);
-        return START_STICKY;
+        return START_NOT_STICKY;
     }
 
     private void wirePanel() {
@@ -171,7 +171,7 @@ public class ScreenCaptureService extends Service {
                             calibrationBase = null;
                             resetGameState();
                             OverlayService.clearAll();
-                            panelStatus("Recalibrating · show starting position");
+                            panelStatus("Recalibrating · full game, no moves yet");
                         });
                     }
                     @Override public void onSideChange(Side newSide) {
@@ -305,9 +305,9 @@ public class ScreenCaptureService extends Service {
             }
 
             if (!classifier.isTrained()) {
-                boolean ok = classifier.tryBootstrap(bmp, board);
+                boolean ok = classifier.tryBootstrap(bmp, board, userSide);
                 if (!ok) {
-                    panelStatus("Show STARTING position to calibrate");
+                    panelStatus("Start: " + classifier.calibrationStatus());
                     OverlayService.setBoardFrameColor(0x66FFB300);
                     return;
                 }
