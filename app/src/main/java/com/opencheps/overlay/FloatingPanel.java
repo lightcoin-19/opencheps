@@ -169,7 +169,7 @@ public class FloatingPanel {
                 int y = index == 4 ? 0 : Math.max(-100, Math.min(100,
                         sp.getInt("overlay_offset_y_dp", 0) + dy[index]));
                 sp.edit().putInt("overlay_offset_x_dp", x)
-                        .putInt("overlay_offset_y_dp", y).apply();
+                        .putInt("overlay_offset_y_dp", y).putBoolean("board_lock", true).apply();
                 refresh.run();
             });
         }
@@ -199,16 +199,16 @@ public class FloatingPanel {
             lock.setText(sp.getBoolean("board_lock", false) ? "Lock ✓" : "Lock");
         };
         smaller.setOnClickListener(v -> {
-            sp.edit().putInt("board_size_dp", Math.max(-100, sp.getInt("board_size_dp", 0)-2)).apply();
+            sp.edit().putInt("board_size_dp", Math.max(-100, sp.getInt("board_size_dp", 0)-2)).putBoolean("board_lock", true).apply();
             update.run();
         });
         larger.setOnClickListener(v -> {
-            sp.edit().putInt("board_size_dp", Math.min(100, sp.getInt("board_size_dp", 0)+2)).apply();
+            sp.edit().putInt("board_size_dp", Math.min(100, sp.getInt("board_size_dp", 0)+2)).putBoolean("board_lock", true).apply();
             update.run();
         });
         fit.setOnClickListener(v -> {
             sp.edit().putBoolean("board_full_width", !sp.getBoolean("board_full_width", false))
-                    .putInt("board_size_dp", 0).apply();
+                    .putInt("board_size_dp", 0).putBoolean("board_lock", true).apply();
             update.run();
         });
         lock.setOnClickListener(v -> {
