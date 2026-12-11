@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">OpenCheps</string>
-    <string name="tagline">Screen-watching chess assistant • Stockfish 18</string>
+    <string name="tagline">Local chess training • Stockfish 18</string>
     <string name="start">Start Watching</string>
     <string name="stop">Stop</string>
     <string name="grant_overlay">Grant Overlay Permission</string>
@@ -12,4 +12,11 @@
     <string name="notif_text">Tap Stop on the floating panel to end the session</string>
     <string name="how_it_works">How auto-detection works</string>
     <string name="how_it_works_body">1. Pick your colour above.\n2. Open chess app on STARTING position.\n3. Tap Start Watching, accept both prompts.\n4. App locates the board and learns piece templates.\n5. Arrows appear only on YOUR turn.\n6. If position glitches: tap recalibrate on the floating panel.</string>
+    <string name="training_review">Training and game review</string>
+    <string name="training_only_title">Bot practice only</string>
+    <string name="training_only_message">Use the screen overlay only in bot practice where assistance is permitted. Never use it against human players.</string>
+    <string name="colour_question">Which colour are you?</string>
+    <string name="colour_help">Choose your colour for bot practice.</string>
+    <string name="white">White</string>
+    <string name="black">Black</string>
 </resources>
