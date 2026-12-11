@@ -126,7 +126,7 @@ public class PieceClassifier {
             for (int j = i + 1; j < 64; j++) {
                 if (labels[j] != '.') continue;
                 if ((((i/8)+(i%8))&1) != (((j/8)+(j%8))&1)) continue;
-                float d = SquareSampler.lumDistance(samples[i].feature, samples[j].feature);
+                float d = relativeDistance(samples[i], samples[j]);
                 if (d > maxBootstrapNoise) maxBootstrapNoise = d;
             }
         }
@@ -151,9 +151,10 @@ public class PieceClassifier {
             for (int f = 0; f < 8; f++) {
                 int idx = r * 8 + f;
                 if (previousFrame != null && previousLabels != null) {
-                    float fd = SquareSampler.lumDistance(
-                            samples[idx].feature, previousFrame[idx].feature);
-                    if (fd < frameChangeThreshold) {
+                    float fd = relativeDistance(samples[idx], previousFrame[idx]);
+                    boolean occupiedNow = samples[idx].edgeEnergy >= pieceColorThreshold;
+                    boolean occupiedBefore = previousLabels[idx] != '.';
+                    if (occupiedNow == occupiedBefore && fd < frameChangeThreshold) {
                         grid[r][f] = previousLabels[idx];
                         continue;
                     }
@@ -216,6 +217,15 @@ public class PieceClassifier {
         learnedSamples.add(sample); learnedLabels.add(label); learnedParity.add(parity);
     }
 
+    private float relativeDistance(SquareSampler.Sample a, SquareSampler.Sample b) {
+        float sum = 0;
+        for (int i = 0; i < a.feature.length; i++) {
+            float d = (a.feature[i] - a.meanLum) - (b.feature[i] - b.meanLum);
+            sum += d*d;
+        }
+        return sum;
+    }
+
     private float shapeDistance(SquareSampler.Sample a, SquareSampler.Sample b, int pa, int pb) {
         // Removing the background luminance makes templates usable on either square colour.
         float sum = 0;
@@ -223,13 +233,14 @@ public class PieceClassifier {
             float d = (a.feature[i] - emptyLum[pa]) - (b.feature[i] - emptyLum[pb]);
             sum += d*d;
         }
-        return sum / a.feature.length + 0.1f * Math.abs(a.edgeEnergy - b.edgeEnergy);
+        return 0.35f * sum / a.feature.length + 0.65f * relativeDistance(a,b) / a.feature.length
+                + 0.1f * Math.abs(a.edgeEnergy - b.edgeEnergy);
     }
 
     private char classifyOne(SquareSampler.Sample s, int r, int f) {
         int parity = (r + f) & 1;
-        if (s.edgeEnergy < pieceColorThreshold &&
-                Math.abs(s.meanLum - emptyLum[parity]) < 0.12f) return '.';
+        // Last-move highlights can change the background colour without adding a piece.
+        if (s.edgeEnergy < pieceColorThreshold) return '.';
         float best = Float.MAX_VALUE;
         char bestC = '.';
         for (int i = 0; i < learnedSamples.size(); i++) {
