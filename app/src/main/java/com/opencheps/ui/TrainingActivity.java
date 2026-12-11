@@ -65,11 +65,11 @@ public class TrainingActivity extends AppCompatActivity {
             save(); german = !german; prefs.edit().putBoolean("training_german",german).apply(); render();
         });
         heading(tr("Abgeschlossene Partie analysieren","Review completed game"));
-        root.addView(text(tr("Zugliste in Koordinatennotation eingeben (e2e4 e7e5 g1f3). Nur bereits beendete Partien oder eigene Übungspositionen.",
-            "Enter a coordinate move list (e2e4 e7e5 g1f3). Use completed games or private practice positions only."),14,0xFFBAC2D0));
+        root.addView(text(tr("PGN oder Zugliste einfügen (1. e4 e5 2. Nf3 oder e2e4 e7e5 g1f3). Nur bereits beendete Partien oder eigene Übungspositionen.",
+            "Paste PGN or a coordinate move list (1. e4 e5 2. Nf3 or e2e4 e7e5 g1f3). Use completed games or private practice positions only."),14,0xFFBAC2D0));
         moves = new EditText(this);
         moves.setTextColor(Color.WHITE); moves.setHintTextColor(0xFF94A3B8);
-        moves.setHint("e2e4 e7e5 g1f3 b8c6"); moves.setText(prefs.getString("training_moves",""));
+        moves.setHint("1. e4 e5 2. Nf3 Nc6"); moves.setText(prefs.getString("training_moves",""));
         moves.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         moves.setMinLines(3); root.addView(moves);
         position = text("",14,0xFFBAC2D0); root.addView(position);
@@ -132,8 +132,9 @@ public class TrainingActivity extends AppCompatActivity {
         bar.setOnSeekBarChangeListener(listener(v -> {t.setText(name+": "+(v+min));prefs.edit().putInt(key,v+min).apply();}));
     }
     private void syncPly() {
-        String s=moves.getText().toString().trim();
-        int n=s.isEmpty()?0:s.split("\\s+").length;
+        int n;
+        try { n=parse(moves.getText().toString()).size(); }
+        catch(Exception e) { n=0; }
         ply.setMax(Math.min(n,400)); ply.setProgress(ply.getMax());
         position.setText(tr("Position nach Halbzug ","Position after ply ")+ply.getProgress()+" / "+ply.getMax());
     }
@@ -143,8 +144,20 @@ public class TrainingActivity extends AppCompatActivity {
     private List<String> parse(String s) {
         List<String> out=new ArrayList<>();
         if(s.trim().isEmpty()) return out;
-        for(String m:s.trim().toLowerCase(Locale.ROOT).split("\\s+")) {
-            if(!m.matches("[a-h][1-8][a-h][1-8][qrbn]?"))throw new IllegalArgumentException(tr("Ungültige Koordinatennotation: ","Invalid coordinate notation: ")+m);
+        if(s.length()>40000)throw new IllegalArgumentException(tr("Eingabe zu lang","Input too long"));
+        if(java.util.regex.Pattern.compile("(?im)^\\s*\\[\\s*(FEN|SetUp)\\s+").matcher(s).find())
+            throw new IllegalArgumentException(tr("Nur normale Startposition unterstützt","Only standard initial position supported"));
+        String clean=s.replaceAll("(?m)^\\s*\\[[^\\r\\n]*\\]\\s*"," ")
+            .replaceAll("(?s)\\{[^}]*\\}"," ").replaceAll("(?m);[^\\r\\n]*"," ");
+        String prior;
+        do {prior=clean;clean=clean.replaceAll("\\([^()]*\\)"," ");}while(!prior.equals(clean));
+        clean=clean.replaceAll("\\$\\d+"," ").replaceAll("\\d+\\.(?:\\.\\.)?"," ").trim();
+        if(clean.isEmpty())return out;
+        for(String m:clean.split("\\s+")) {
+            if(m.matches("1-0|0-1|1/2-1/2|\\*"))break;
+            if(m.equals("e.p."))continue;
+            if(!m.matches("[a-h][1-8][a-h][1-8][qrbn]?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=?[QRBN])?[+#?!]*|[O0]-[O0](?:-[O0])?[+#?!]*"))
+                throw new IllegalArgumentException(tr("Ungültige Notation: ","Invalid notation: ")+m);
             if(out.size()>=400)throw new IllegalArgumentException(tr("Maximal 400 Halbzüge","Maximum 400 plies"));
             out.add(m);
         }
