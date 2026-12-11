@@ -111,6 +111,35 @@ public class StockfishEngine {
         return result;
     }
 
+    // Offline replay from the normal initial position. Stockfish supplies legal moves
+    // and FEN; no screen access or network connection is involved.
+    public synchronized String replay(java.util.List<String> moves) throws Exception {
+        if (!ready) throw new IllegalStateException("engine not started");
+        StringBuilder history = new StringBuilder();
+        for (String move : moves) {
+            send("position startpos" + (history.length() == 0 ? "" : " moves" + history));
+            send("go perft 1");
+            boolean legal = false;
+            String line;
+            while ((line = out.readLine()) != null) {
+                if (line.startsWith(move + ":")) legal = true;
+                if (line.startsWith("Nodes searched:")) break;
+            }
+            if (!legal) throw new IllegalArgumentException("Illegal move: " + move);
+            history.append(" ").append(move);
+        }
+        send("position startpos" + (history.length() == 0 ? "" : " moves" + history));
+        send("d");
+        send("isready");
+        String fen = null, line;
+        while ((line = out.readLine()) != null) {
+            if (line.startsWith("Fen: ")) fen = line.substring(5).trim();
+            if (line.equals("readyok")) break;
+        }
+        if (fen == null) throw new IllegalStateException("Engine did not return a position");
+        return fen;
+    }
+
     private int parseSafe(String s, int dflt) {
         try { return Integer.parseInt(s); } catch (Exception e) { return dflt; }
     }
