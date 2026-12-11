@@ -73,6 +73,20 @@ public class FloatingPanel {
         sideWhiteTv.setOnClickListener(v -> chooseSide(Side.WHITE));
         sideBlackTv.setOnClickListener(v -> chooseSide(Side.BLACK));
         addAlignmentControls();
+        TextView collapse = new TextView(ctx);
+        collapse.setText("− / +");
+        collapse.setTextSize(14);
+        collapse.setTextColor(0xFFCCCCCC);
+        collapse.setContentDescription("Minimize or expand training panel");
+        collapse.setPadding(8, 8, 8, 8);
+        LinearLayout container = (LinearLayout) root;
+        container.addView(collapse);
+        collapse.setOnClickListener(v -> {
+            boolean hide = container.getChildAt(1).getVisibility() == View.VISIBLE;
+            for (int i = 1; i < container.getChildCount() - 1; i++)
+                container.getChildAt(i).setVisibility(hide ? View.GONE : View.VISIBLE);
+            collapse.setText(hide ? "+" : "− / +");
+        });
 
         int type = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
