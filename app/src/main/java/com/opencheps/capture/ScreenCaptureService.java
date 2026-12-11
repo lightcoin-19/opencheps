@@ -85,6 +85,7 @@ public class ScreenCaptureService extends Service {
     private String lastDisplayedArrowFen = "";
     private int lostBoardCount = 0;
     private BoardDetector.Board lastKnownBoard;
+    private int lastSizeAdjustment = Integer.MIN_VALUE;
     private List<ArrowOverlayView.Arrow> currentArrows = new ArrayList<>();
     private List<StockfishEngine.Pv> currentPvs = new ArrayList<>();
 
@@ -207,7 +208,8 @@ public class ScreenCaptureService extends Service {
         @Override public void run() {
             try { if (!paused) sampleOnce(); else drainReader(); }
             catch (Throwable t) { Log.e(TAG, "sample error", t); }
-            if (worker != null) worker.postDelayed(this, SAMPLE_PERIOD_MS);
+            if (worker != null) worker.postDelayed(this, Math.max(250, Math.min(1200,
+                    Prefs.get(getApplicationContext()).getInt("sample_ms", (int) SAMPLE_PERIOD_MS))));
         }
     };
 
@@ -236,6 +238,19 @@ public class ScreenCaptureService extends Service {
             img = null;
 
             BoardDetector.Board board = BoardDetector.locate(bmp);
+            int sizeAdjustment = Prefs.get(this).getInt("board_size_dp", 0);
+            if (sizeAdjustment != lastSizeAdjustment) {
+                classifier.reset();
+                resetGameState();
+                lastSizeAdjustment = sizeAdjustment;
+            }
+            if (board != null && sizeAdjustment != 0) {
+                int delta = Math.round(sizeAdjustment * getResources().getDisplayMetrics().density / capToScreenX);
+                int side = Math.max(64, Math.min(Math.min(bmp.getWidth(), bmp.getHeight()), board.side + delta));
+                int left = Math.max(0, Math.min(bmp.getWidth() - side, board.left + (board.side - side) / 2));
+                int top = Math.max(0, Math.min(bmp.getHeight() - side, board.top + (board.side - side) / 2));
+                board = new BoardDetector.Board(left, top, side, board.confidence);
+            }
 
             if (board == null) {
                 lostBoardCount++;
@@ -466,7 +481,12 @@ public class ScreenCaptureService extends Service {
             float ex = ox + (tx + 0.5f) * cellX, ey = oy + (ty + 0.5f) * cellY;
             String lbl = (i == 0 ? "★ " : "") + uci;
             float width = Math.max(8f, ARROW_WIDTHS[i] * Math.min(1.5f, cellAvg / 60f));
-            out.add(new ArrowOverlayView.Arrow(sx, sy, ex, ey, ARROW_COLORS[i], width, lbl));
+            int palette = Prefs.get(this).getInt("arrow_palette", 0);
+            int[] colors = palette == 1 ? new int[]{0xFFFFEB3B,0xFF00E5FF,0xFFFF4081} :
+                    palette == 2 ? new int[]{0xFFFFFFFF,0xFFCCCCCC,0xFF999999} : ARROW_COLORS;
+            int opacity = Math.max(15, Math.min(100, Prefs.get(this).getInt("arrow_opacity", 85)));
+            int color = (colors[i] & 0x00FFFFFF) | (Math.round(255 * opacity / 100f) << 24);
+            out.add(new ArrowOverlayView.Arrow(sx, sy, ex, ey, color, width, lbl));
         }
         return out;
     }
@@ -581,7 +601,7 @@ public class ScreenCaptureService extends Service {
         screenH = dm.heightPixels;
 
         float maxEdge = Math.max(screenW, screenH);
-        float scale = Math.min(1f, 800f / maxEdge);
+        float scale = Math.min(1f, 1000f / maxEdge);
         captureW = Math.round(screenW * scale);
         captureH = Math.round(screenH * scale);
         density  = dm.densityDpi;
