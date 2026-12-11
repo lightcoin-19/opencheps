@@ -85,7 +85,8 @@ public class ScreenCaptureService extends Service {
     private String lastDisplayedArrowFen = "";
     private int lostBoardCount = 0;
     private BoardDetector.Board lastKnownBoard;
-    private int lastSizeAdjustment = Integer.MIN_VALUE;
+    private String lastCalibrationSettings = "";
+    private BoardDetector.Board calibrationBase;
     private List<ArrowOverlayView.Arrow> currentArrows = new ArrayList<>();
     private List<StockfishEngine.Pv> currentPvs = new ArrayList<>();
 
@@ -165,10 +166,13 @@ public class ScreenCaptureService extends Service {
                     }
                     @Override public void onStop() { stopSelf(); }
                     @Override public void onRecalibrate() {
-                        classifier.reset();
-                        resetGameState();
-                        OverlayService.clearAll();
-                        panelStatus("Recalibrating · show starting position");
+                        if (worker != null) worker.post(() -> {
+                            classifier.reset();
+                            calibrationBase = null;
+                            resetGameState();
+                            OverlayService.clearAll();
+                            panelStatus("Recalibrating · show starting position");
+                        });
                     }
                     @Override public void onSideChange(Side newSide) {
                         userSide = newSide;
@@ -237,18 +241,37 @@ public class ScreenCaptureService extends Service {
             img.close();
             img = null;
 
-            BoardDetector.Board board = BoardDetector.locate(bmp);
-            int sizeAdjustment = Prefs.get(this).getInt("board_size_dp", 0);
-            if (sizeAdjustment != lastSizeAdjustment) {
+            android.content.SharedPreferences prefs = Prefs.get(this);
+            int sizeAdjustment = prefs.getInt("board_size_dp", 0);
+            int offsetX = prefs.getInt("overlay_offset_x_dp", 0);
+            int offsetY = prefs.getInt("overlay_offset_y_dp", 0);
+            boolean fullWidth = prefs.getBoolean("board_full_width", false);
+            boolean locked = prefs.getBoolean("board_lock", false);
+            String settings = sizeAdjustment + ":" + offsetX + ":" + offsetY + ":" + fullWidth + ":" + locked;
+            if (!settings.equals(lastCalibrationSettings)) {
                 classifier.reset();
                 resetGameState();
-                lastSizeAdjustment = sizeAdjustment;
+                OverlayService.clearArrowsOnly();
+                lastCalibrationSettings = settings;
             }
-            if (board != null && sizeAdjustment != 0) {
-                int delta = Math.round(sizeAdjustment * getResources().getDisplayMetrics().density / capToScreenX);
-                int side = Math.max(64, Math.min(Math.min(bmp.getWidth(), bmp.getHeight()), board.side + delta));
-                int left = Math.max(0, Math.min(bmp.getWidth() - side, board.left + (board.side - side) / 2));
-                int top = Math.max(0, Math.min(bmp.getHeight() - side, board.top + (board.side - side) / 2));
+            // Keep the calibrated geometry while the board stays in the same place.
+            // Recalibrate explicitly if the training board moves or its theme changes.
+            if (calibrationBase == null || (!locked && !classifier.isTrained())) {
+                BoardDetector.Board found = BoardDetector.locate(bmp);
+                if (found != null) calibrationBase = found;
+                else if (!locked) calibrationBase = null;
+            }
+            BoardDetector.Board board = calibrationBase;
+            if (board != null) {
+                float dp = getResources().getDisplayMetrics().density;
+                int delta = Math.round(sizeAdjustment * dp / capToScreenX);
+                int maxSide = Math.min(bmp.getWidth(), bmp.getHeight());
+                int side = Math.max(64, Math.min(maxSide, (fullWidth ? maxSide : board.side) + delta));
+                int left = (fullWidth ? (bmp.getWidth() - side) / 2 : board.left + (board.side - side) / 2)
+                        + Math.round(offsetX * dp / capToScreenX);
+                int top = board.top + (board.side - side) / 2 + Math.round(offsetY * dp / capToScreenY);
+                left = Math.max(0, Math.min(bmp.getWidth() - side, left));
+                top = Math.max(0, Math.min(bmp.getHeight() - side, top));
                 board = new BoardDetector.Board(left, top, side, board.confidence);
             }
 
@@ -317,7 +340,7 @@ public class ScreenCaptureService extends Service {
             if (gridsEqual(grid, confirmedGrid)) {
                 candidateGrid = null;
                 candidateRepeats = 0;
-                classifier.commitConfirmed(confirmedGrid, bmp, board);
+                // Keep the reference image from the last confirmed move; do not learn gradual noise.
 
                 if (observedStm == userSide && !lastEngineFen.equals(fenOf(confirmedGrid))) {
                     queryEngineAndRender(board, bmp);
