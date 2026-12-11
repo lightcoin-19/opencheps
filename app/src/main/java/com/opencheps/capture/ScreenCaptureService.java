@@ -86,6 +86,7 @@ public class ScreenCaptureService extends Service {
     private int lostBoardCount = 0;
     private BoardDetector.Board lastKnownBoard;
     private List<ArrowOverlayView.Arrow> currentArrows = new ArrayList<>();
+    private List<StockfishEngine.Pv> currentPvs = new ArrayList<>();
 
     @Nullable @Override public IBinder onBind(Intent i) { return null; }
 
@@ -180,7 +181,8 @@ public class ScreenCaptureService extends Service {
                         } else {
                             lastEngineFen = "";
                             lastDisplayedArrowFen = "";
-                            observedStm = newSide;
+                            // Changing the selected colour does not change the actual turn.
+                            OverlayService.clearArrowsOnly();
                             panelStatus("Now playing " + newSide);
                         }
                     }
@@ -197,6 +199,8 @@ public class ScreenCaptureService extends Service {
         lastDisplayedArrowFen = "";
         observedStm = Side.WHITE;
         currentArrows.clear();
+        currentPvs.clear();
+        lastKnownBoard = null;
     }
 
     private final Runnable sampleLoop = new Runnable() {
@@ -235,6 +239,8 @@ public class ScreenCaptureService extends Service {
 
             if (board == null) {
                 lostBoardCount++;
+                OverlayService.clearArrowsOnly();
+                panelEval("");
                 if (lostBoardCount < LOST_BOARD_THRESHOLD) {
                     if (lostBoardCount == 1) panelStatus("Looking for board…");
                     return;
@@ -244,6 +250,13 @@ public class ScreenCaptureService extends Service {
                 return;
             }
             lostBoardCount = 0;
+            // Small detection jitter must not move sampling centers between frames.
+            if (classifier.isTrained() && lastKnownBoard != null
+                    && Math.abs(board.left - lastKnownBoard.left) <= 2
+                    && Math.abs(board.top - lastKnownBoard.top) <= 2
+                    && Math.abs(board.side - lastKnownBoard.side) <= 3) {
+                board = lastKnownBoard;
+            }
             lastKnownBoard = board;
             Rect screenBounds = boardBoundsOnScreen(board);
             OverlayService.setBoardBounds(screenBounds);
@@ -306,6 +319,8 @@ public class ScreenCaptureService extends Service {
             if (!gridsEqual(grid, candidateGrid)) {
                 candidateGrid = grid;
                 candidateRepeats = 1;
+                OverlayService.clearArrowsOnly();
+                panelEval("");
                 panelStatus("Saw change…");
                 return;
             }
@@ -320,46 +335,43 @@ public class ScreenCaptureService extends Service {
             Log.i(TAG, "Move attempt: kind=" + m.kind + " mover=" + m.mover
                     + " changes=" + m.changeCount);
 
-            if (m.kind == MoveAnalyzer.Kind.UNKNOWN || m.mover == null) {
-                if (candidateRepeats >= 5) {
-                    char[][] forced = forceValidGrid(grid);
-                    if (forced != null) {
-                        confirmedGrid = forced;
-                        classifier.commitConfirmed(confirmedGrid, bmp, board);
-                        observedStm = userSide;
-                        candidateGrid = null;
-                        candidateRepeats = 0;
-                        panelStatus("Forced re-sync");
-                        if (observedStm == userSide) queryEngineAndRender(board, bmp);
-                    } else {
-                        panelStatus("Position unclear · " + m.changeCount + " changed");
-                    }
-                } else {
-                    panelStatus("Unclear change · " + m.changeCount + " sq");
-                }
+            boolean special = m.kind == MoveAnalyzer.Kind.CASTLE || m.kind == MoveAnalyzer.Kind.EN_PASSANT;
+            boolean oneMove = m.mover == observedStm && (special ||
+                    MoveAnalyzer.matchesOrdinaryMove(confirmedGrid, grid, observedStm, classifier.bootstrapSide()));
+            boolean twoMoves = !oneMove && candidateRepeats >= 2 &&
+                    MoveAnalyzer.matchesTwoMoves(confirmedGrid, grid, observedStm, classifier.bootstrapSide());
+            if (!oneMove && !twoMoves) {
+                // Preserve the last confirmed board. Do not assign the turn to the user on uncertainty.
+                OverlayService.clearArrowsOnly();
+                panelEval("");
+                panelStatus("Position unclear · waiting for stable board");
                 return;
             }
 
             FenBuilder.Validation v = FenBuilder.validate(
                     classifier.bootstrapSide() == Side.BLACK ? FenBuilder.flip(grid) : grid);
             if (!v.ok) {
+                OverlayService.clearArrowsOnly();
+                panelEval("");
                 panelStatus("Position invalid (" + v.reason + ") · keeping previous");
                 return;
             }
 
             confirmedGrid = grid;
             classifier.commitConfirmed(confirmedGrid, bmp, board);
-            observedStm = m.mover == Side.WHITE ? Side.BLACK : Side.WHITE;
+            if (oneMove) observedStm = observedStm == Side.WHITE ? Side.BLACK : Side.WHITE;
             candidateGrid = null;
             candidateRepeats = 0;
 
-            panelStatus(m.mover + " played " + m.kind);
+            panelStatus(twoMoves ? "Recovered two moves" : m.mover + " played " + m.kind);
 
             if (observedStm == userSide) {
                 queryEngineAndRender(board, bmp);
             } else {
                 OverlayService.clearArrowsOnly();
                 currentArrows.clear();
+                currentPvs.clear();
+                lastEngineFen = "";
                 lastDisplayedArrowFen = "";
                 panelStatus(observedStm + "'s turn — waiting");
                 panelEval("");
@@ -380,7 +392,10 @@ public class ScreenCaptureService extends Service {
     }
 
     private void queryEngineAndRender(BoardDetector.Board board, Bitmap currentBitmap) {
-        if (confirmedGrid == null) return;
+        if (confirmedGrid == null || observedStm != userSide || paused) {
+            OverlayService.clearArrowsOnly();
+            return;
+        }
         FenBuilder.Validation v = FenBuilder.validate(
                 classifier.bootstrapSide() == Side.BLACK
                         ? FenBuilder.flip(confirmedGrid) : confirmedGrid);
@@ -404,7 +419,8 @@ public class ScreenCaptureService extends Service {
             List<StockfishEngine.Pv> pvs = engine.topMoves(fen, think, multiPv);
             long dt = System.currentTimeMillis() - t0;
             if (pvs.isEmpty()) { panelStatus("No legal move"); return; }
-            currentArrows = buildArrows(pvs, board);
+            currentPvs = new ArrayList<>(pvs);
+            currentArrows = buildArrows(currentPvs, board);
             lastDisplayedArrowFen = fen;
             OverlayService.pushArrows(currentArrows, boardBoundsOnScreen(board));
             StockfishEngine.Pv best = pvs.get(0);
@@ -426,7 +442,7 @@ public class ScreenCaptureService extends Service {
     }
 
     private List<ArrowOverlayView.Arrow> rebuildArrowsForNewBounds(BoardDetector.Board board) {
-        return currentArrows;
+        return buildArrows(currentPvs, board);
     }
 
     private List<ArrowOverlayView.Arrow> buildArrows(
@@ -458,7 +474,8 @@ public class ScreenCaptureService extends Service {
     private char[][] repairWithMoveLogic(char[][] prev, char[][] curr) {
         if (prev == null || curr == null) return curr;
         char emptiedPiece = 0;
-        int emptiedCount = 0, filledCount = 0;
+        int emptiedCount = 0, filledCount = 0, replacedCount = 0;
+        int[] replacedPos = null;
         int[] filledPos = null;
         for (int r = 0; r < 8; r++) {
             for (int f = 0; f < 8; f++) {
@@ -471,10 +488,21 @@ public class ScreenCaptureService extends Service {
                 } else if (p == '.' && c != '.') {
                     filledCount++;
                     filledPos = new int[]{r, f};
+                } else if (p != '.' && c != '.') {
+                    replacedCount++;
+                    replacedPos = new int[]{r, f};
                 }
             }
         }
-        if (emptiedCount == 1 && filledCount == 1 && filledPos != null) {
+        if (emptiedCount == 1 && filledCount == 0 && replacedCount == 1 && replacedPos != null) {
+            char victim = prev[replacedPos[0]][replacedPos[1]];
+            if (Character.isUpperCase(victim) != Character.isUpperCase(emptiedPiece)) {
+                boolean promotion = Character.toLowerCase(emptiedPiece) == 'p'
+                        && (replacedPos[0] == 0 || replacedPos[0] == 7);
+                if (!promotion) curr[replacedPos[0]][replacedPos[1]] = emptiedPiece;
+            }
+        }
+        if (emptiedCount == 1 && filledCount == 1 && replacedCount == 0 && filledPos != null) {
             char arrived = curr[filledPos[0]][filledPos[1]];
             if (Character.isUpperCase(arrived) == Character.isUpperCase(emptiedPiece)
                     && arrived != emptiedPiece) {
