@@ -81,7 +81,14 @@ public class ArrowOverlayView extends View {
         postInvalidate();
     }
 
+    private final int[] overlayOrigin = new int[2];
+
     @Override protected void onDraw(Canvas c) {
+        // Board and arrow coordinates are absolute display coordinates.
+        // Canvas coordinates start at the overlay's actual window origin.
+        getLocationOnScreen(overlayOrigin);
+        final int save = c.save();
+        c.translate(-overlayOrigin[0], -overlayOrigin[1]);
         if (boardBounds != null) {
             frame.setColor(boardFrameColor);
             c.drawRect(boardBounds, frame);
@@ -117,5 +124,6 @@ public class ArrowOverlayView extends View {
                 c.drawText(a.label, tx - (w - 18f) / 2f, ty + 8f, label);
             }
         }
+        c.restoreToCount(save);
     }
 }
