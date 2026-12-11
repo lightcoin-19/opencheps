@@ -88,6 +88,7 @@ public class TrainingActivity extends AppCompatActivity {
             public void afterTextChanged(android.text.Editable e) {}
         });
         syncPly();
+        ply.setProgress(Math.min(ply.getMax(), prefs.getInt("training_ply", ply.getMax())));
         analyze = button(tr("Position analysieren","Analyze position"),this::analyze);
         button(tr("Übungsposition speichern","Save practice position"), () -> {
             save(); Toast.makeText(this,tr("Lokal gespeichert","Saved locally"),Toast.LENGTH_SHORT).show();
